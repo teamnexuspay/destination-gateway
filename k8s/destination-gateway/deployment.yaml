@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: destination-gateway
+  namespace: destination-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: destination-gateway
+  template:
+    metadata:
+      labels:
+        app: destination-gateway
+    spec:
+      containers:
+        - name: destination-gateway
+          image: DESTINATION_GATEWAY_IMAGE
+          ports:
+            - name: https
+              containerPort: 8444
+          env:
+            - name: NEXUSPAY_PROFILE
+              value: demo
+            - name: GATEWAY_CONFIG
+              value: /etc/nexuspay/platform.json
+          envFrom:
+            - secretRef:
+                name: destination-gateway-secrets
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nexuspay/platform.json
+              subPath: platform.json
+              readOnly: true
+            - name: tls
+              mountPath: /etc/nexuspay/tls
+              readOnly: true
+            - name: fabric
+              mountPath: /etc/nexuspay/fabric
+              readOnly: true
+            - name: identities
+              mountPath: /etc/nexuspay/identities
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: config
+          configMap:
+            name: destination-gateway-config
+        - name: tls
+          secret:
+            secretName: destination-gateway-secrets
+            items:
+              - key: tls.crt
+                path: server.crt
+              - key: tls.key
+                path: server.key
+              - key: participants-ca.crt
+                path: participants-ca.crt
+              - key: gateway-client.crt
+                path: gateway-client.crt
+              - key: gateway-client.key
+                path: gateway-client.key
+              - key: participants-server-ca.crt
+                path: participants-server-ca.crt
+        - name: fabric
+          secret:
+            secretName: destination-gateway-secrets
+            items:
+              - key: peer-tls-ca.pem
+                path: peer-tls-ca.pem
+        - name: identities
+          secret:
+            secretName: destination-gateway-secrets
+            items:
+              - key: nexuspay-cert.pem
+                path: nexuspay/cert.pem
+              - key: nexuspay-key.pem
+                path: nexuspay/key.pem
